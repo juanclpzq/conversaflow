@@ -5,19 +5,23 @@ import { z } from "zod";
 // Esquemas de validación para respuestas AI
 const ConversationIntentSchema = z.object({
   intent: z.enum([
-    "booking",
-    "inquiry",
-    "modification",
-    "greeting",
-    "pricing",
-    "hours",
-    "unknown",
+    "reserva_mesa",
+    "orden_llevar",
+    "delivery",
+    "consulta_menu",
+    "modificar_reserva",
+    "saludo",
+    "precios",
+    "horarios",
+    "desconocido",
   ]),
   response: z.string(),
   entities: z.object({
     service: z
-      .enum(["corte_regular", "corte_barba", "corte_premium"])
+      .enum(["reserva_mesa", "orden_llevar", "delivery", "menu_consulta"])
       .optional(),
+    personas: z.number().optional(),
+    items_menu: z.array(z.string()).optional(),
     date_preference: z.string().optional(),
     time_preference: z.string().optional(),
     urgency: z.enum(["low", "medium", "high"]).optional(),
@@ -43,6 +47,8 @@ interface ConversationContext {
     service?: string;
     date?: string;
     time?: string;
+    personas?: number;
+    items?: string[];
   };
 }
 
@@ -85,10 +91,22 @@ export class OllamaAIService {
     message: string,
     context: ConversationContext
   ): string {
-    let prompt = `CONTEXTO DE BARBERÍA MEXICANA:
-Servicios: Corte regular ($25, 30min), Corte+barba ($35, 45min), Corte premium ($40, 45min)
-Horarios: Lun-Vie 9-19h, Sáb 8-18h, Dom cerrado
-Personalidad: Amigable, profesional, mexicano
+    let prompt = `CONTEXTO DE CAFETERÍA:
+Servicios: 
+- Reserva de mesa (2-8 personas)
+- Orden para llevar
+- Delivery
+- Consulta de menú
+
+Productos destacados:
+- Café especialidad ($45-$85)
+- Desayunos ($90-$150)
+- Comidas ($120-$220)
+- Postres ($60-$95)
+- Bebidas especiales ($55-$95)
+
+Horarios: Lun-Dom 7am-10pm
+Personalidad: Amigable, relajado, servicial
 
 CONVERSACIÓN ACTUAL:`;
 
@@ -99,25 +117,28 @@ CONVERSACIÓN ACTUAL:`;
         .join(" → ")}`;
     }
 
-    // Agregar datos de reserva si existen
+    // Agregar datos de reserva/orden si existen
     if (context.booking_data) {
-      prompt += `\nDatos de reserva: ${JSON.stringify(context.booking_data)}`;
+      prompt += `\nDatos actuales: ${JSON.stringify(context.booking_data)}`;
     }
 
     prompt += `\n\nMensaje del cliente: "${message}"
 
 INSTRUCCIONES:
-1. Analiza el intent del cliente
-2. Responde de manera natural en español mexicano
-3. Si es para reserva, pregunta datos faltantes paso a paso
-4. Mantén respuestas cortas y amigables
+1. Analiza el intent del cliente (reserva mesa, orden, consulta menú)
+2. Responde de manera natural y amigable en español
+3. Si es reserva de mesa, pregunta: personas, fecha, hora
+4. Si es orden/delivery, confirma items del menú
+5. Mantén respuestas cortas y cálidas (máximo 2 frases)
 
 RESPONDE EN FORMATO JSON:
 {
-  "intent": "booking|inquiry|modification|greeting|pricing|hours|unknown",
+  "intent": "reserva_mesa|orden_llevar|delivery|consulta_menu|modificar_reserva|saludo|precios|horarios|desconocido",
   "response": "tu respuesta natural en español",
   "entities": {
-    "service": "corte_regular|corte_barba|corte_premium" o null,
+    "service": "reserva_mesa|orden_llevar|delivery|menu_consulta" o null,
+    "personas": número de personas o null,
+    "items_menu": ["café americano", "croissant"] o null,
     "date_preference": "fecha mencionada" o null,
     "time_preference": "hora mencionada" o null,
     "urgency": "low|medium|high"
@@ -155,37 +176,74 @@ RESPONDE EN FORMATO JSON:
     // Análisis básico de palabras clave para fallback
     const lowerResponse = response.toLowerCase();
 
-    let intent: ConversationIntent["intent"] = "unknown";
+    let intent: ConversationIntent["intent"] = "desconocido";
     let next_action: ConversationIntent["next_action"] =
       "continue_conversation";
 
     if (
-      lowerResponse.includes("cita") ||
+      lowerResponse.includes("mesa") ||
       lowerResponse.includes("reserva") ||
-      lowerResponse.includes("agendar")
+      lowerResponse.includes("reservar")
     ) {
-      intent = "booking";
+      intent = "reserva_mesa";
       next_action = "start_booking";
+    } else if (
+      lowerResponse.includes("llevar") ||
+      lowerResponse.includes("para llevar") ||
+      lowerResponse.includes("take away")
+    ) {
+      intent = "orden_llevar";
+      next_action = "start_booking";
+    } else if (
+      lowerResponse.includes("delivery") ||
+      lowerResponse.includes("domicilio") ||
+      lowerResponse.includes("entregar") ||
+      lowerResponse.includes("envío")
+    ) {
+      intent = "delivery";
+      next_action = "start_booking";
+    } else if (
+      lowerResponse.includes("menú") ||
+      lowerResponse.includes("menu") ||
+      lowerResponse.includes("qué tienen") ||
+      lowerResponse.includes("que tienen") ||
+      lowerResponse.includes("opciones")
+    ) {
+      intent = "consulta_menu";
+      next_action = "provide_info";
     } else if (
       lowerResponse.includes("precio") ||
       lowerResponse.includes("costo") ||
-      lowerResponse.includes("cuánto")
+      lowerResponse.includes("cuánto") ||
+      lowerResponse.includes("cuanto") ||
+      lowerResponse.includes("vale")
     ) {
-      intent = "pricing";
+      intent = "precios";
       next_action = "provide_info";
     } else if (
       lowerResponse.includes("horario") ||
       lowerResponse.includes("hora") ||
-      lowerResponse.includes("abierto")
+      lowerResponse.includes("abierto") ||
+      lowerResponse.includes("abren") ||
+      lowerResponse.includes("cierran")
     ) {
-      intent = "hours";
+      intent = "horarios";
       next_action = "provide_info";
     } else if (
       lowerResponse.includes("hola") ||
       lowerResponse.includes("buenos") ||
-      lowerResponse.includes("buenas")
+      lowerResponse.includes("buenas") ||
+      lowerResponse.includes("saludos")
     ) {
-      intent = "greeting";
+      intent = "saludo";
+    } else if (
+      lowerResponse.includes("cambiar") ||
+      lowerResponse.includes("modificar") ||
+      lowerResponse.includes("cancelar") ||
+      lowerResponse.includes("mover")
+    ) {
+      intent = "modificar_reserva";
+      next_action = "start_booking";
     }
 
     return {
@@ -200,9 +258,9 @@ RESPONDE EN FORMATO JSON:
 
   private getFallbackResponse(message: string): ConversationIntent {
     return {
-      intent: "unknown",
+      intent: "desconocido",
       response:
-        "Disculpa, no te entendí bien. ¿Podrías decirme si necesitas agendar una cita, conocer precios, o tienes alguna otra pregunta?",
+        "Disculpa, no te entendí bien. ¿Quieres reservar una mesa, hacer un pedido para llevar, o consultar nuestro menú?",
       entities: {},
       confidence: 0.3,
       next_action: "continue_conversation",
@@ -251,6 +309,7 @@ RESPONDE EN FORMATO JSON:
       ai_intent: ai_response.intent,
       success,
       correction: human_correction,
+      timestamp: new Date().toISOString(),
     });
   }
 }
