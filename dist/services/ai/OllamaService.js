@@ -35,9 +35,8 @@ const ConversationIntentSchema = z.object({
     requires_human: z.boolean(),
 });
 export class OllamaAIService {
-    ollama;
-    modelName = "llama3.1:8b";
     constructor() {
+        this.modelName = "llama3.1:8b";
         this.ollama = new Ollama({
             host: "http://localhost:11434",
         });
@@ -259,3 +258,4 @@ export function getAIService() {
     }
     return aiServiceInstance;
 }
+//# sourceMappingURL=OllamaService.js.map

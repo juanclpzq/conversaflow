@@ -1,21 +1,26 @@
 import { z } from "zod";
 declare const ConversationIntentSchema: z.ZodObject<{
     intent: z.ZodEnum<{
-        booking: "booking";
-        inquiry: "inquiry";
-        modification: "modification";
-        greeting: "greeting";
-        pricing: "pricing";
-        hours: "hours";
-        unknown: "unknown";
+        reserva_mesa: "reserva_mesa";
+        orden_llevar: "orden_llevar";
+        delivery: "delivery";
+        consulta_menu: "consulta_menu";
+        modificar_reserva: "modificar_reserva";
+        saludo: "saludo";
+        precios: "precios";
+        horarios: "horarios";
+        desconocido: "desconocido";
     }>;
     response: z.ZodString;
     entities: z.ZodObject<{
         service: z.ZodOptional<z.ZodEnum<{
-            corte_regular: "corte_regular";
-            corte_barba: "corte_barba";
-            corte_premium: "corte_premium";
+            reserva_mesa: "reserva_mesa";
+            orden_llevar: "orden_llevar";
+            delivery: "delivery";
+            menu_consulta: "menu_consulta";
         }>>;
+        personas: z.ZodOptional<z.ZodNumber>;
+        items_menu: z.ZodOptional<z.ZodArray<z.ZodString>>;
         date_preference: z.ZodOptional<z.ZodString>;
         time_preference: z.ZodOptional<z.ZodString>;
         urgency: z.ZodOptional<z.ZodEnum<{
@@ -43,6 +48,8 @@ interface ConversationContext {
         service?: string;
         date?: string;
         time?: string;
+        personas?: number;
+        items?: string[];
     };
 }
 export declare class OllamaAIService {

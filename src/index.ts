@@ -1,8 +1,7 @@
 // src/index.ts
 import express from "express";
 import { config } from "dotenv";
-import { getAIService } from "./services/ai/OllamaService.js";
-
+import { getAIService } from "./services/ai/OllamaService";
 // Cargar variables de entorno
 config();
 
