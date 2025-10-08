@@ -48,7 +48,7 @@ interface ConversationContext {
 
 export class OllamaAIService {
   private ollama: Ollama;
-  private modelName = "barberia-assistant";
+  private modelName = "llama3.1:8b";
 
   constructor() {
     this.ollama = new Ollama({

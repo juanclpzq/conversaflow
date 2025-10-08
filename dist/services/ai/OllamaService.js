@@ -3,79 +3,78 @@ import { Ollama } from "ollama";
 import { z } from "zod";
 // Esquemas de validación para respuestas AI
 const ConversationIntentSchema = z.object({
-    intent: z.enum([
-        "booking",
-        "inquiry",
-        "modification",
-        "greeting",
-        "pricing",
-        "hours",
-        "unknown",
-    ]),
-    response: z.string(),
-    entities: z.object({
-        service: z
-            .enum(["corte_regular", "corte_barba", "corte_premium"])
-            .optional(),
-        date_preference: z.string().optional(),
-        time_preference: z.string().optional(),
-        urgency: z.enum(["low", "medium", "high"]).optional(),
-    }),
-    confidence: z.number().min(0).max(1),
-    next_action: z.enum([
-        "continue_conversation",
-        "start_booking",
-        "provide_info",
-        "escalate",
-    ]),
-    requires_human: z.boolean(),
+  intent: z.enum([
+    "booking",
+    "inquiry",
+    "modification",
+    "greeting",
+    "pricing",
+    "hours",
+    "unknown",
+  ]),
+  response: z.string(),
+  entities: z.object({
+    service: z
+      .enum(["corte_regular", "corte_barba", "corte_premium"])
+      .optional(),
+    date_preference: z.string().optional(),
+    time_preference: z.string().optional(),
+    urgency: z.enum(["low", "medium", "high"]).optional(),
+  }),
+  confidence: z.number().min(0).max(1),
+  next_action: z.enum([
+    "continue_conversation",
+    "start_booking",
+    "provide_info",
+    "escalate",
+  ]),
+  requires_human: z.boolean(),
 });
 export class OllamaAIService {
-    ollama;
-    modelName = "barberia-assistant";
-    constructor() {
-        this.ollama = new Ollama({
-            host: "http://localhost:11434",
-        });
+  ollama;
+  modelName = "llama3.1:8b";
+  constructor() {
+    this.ollama = new Ollama({
+      host: "http://localhost:11434",
+    });
+  }
+  async processMessage(message, context) {
+    const prompt = this.buildIntelligentPrompt(message, context);
+    try {
+      const response = await this.ollama.chat({
+        model: this.modelName,
+        messages: [{ role: "user", content: prompt }],
+        stream: false,
+        options: {
+          temperature: 0.3, // Respuestas más consistentes
+          top_p: 0.9,
+          num_predict: 256, // Respuestas concisas
+        },
+      });
+      return this.parseAndValidateResponse(response.message.content);
+    } catch (error) {
+      console.error("Ollama AI Error:", error);
+      return this.getFallbackResponse(message);
     }
-    async processMessage(message, context) {
-        const prompt = this.buildIntelligentPrompt(message, context);
-        try {
-            const response = await this.ollama.chat({
-                model: this.modelName,
-                messages: [{ role: "user", content: prompt }],
-                stream: false,
-                options: {
-                    temperature: 0.3, // Respuestas más consistentes
-                    top_p: 0.9,
-                    num_predict: 256, // Respuestas concisas
-                },
-            });
-            return this.parseAndValidateResponse(response.message.content);
-        }
-        catch (error) {
-            console.error("Ollama AI Error:", error);
-            return this.getFallbackResponse(message);
-        }
-    }
-    buildIntelligentPrompt(message, context) {
-        let prompt = `CONTEXTO DE BARBERÍA MEXICANA:
+  }
+  buildIntelligentPrompt(message, context) {
+    let prompt = `CONTEXTO DE BARBERÍA MEXICANA:
 Servicios: Corte regular ($25, 30min), Corte+barba ($35, 45min), Corte premium ($40, 45min)
 Horarios: Lun-Vie 9-19h, Sáb 8-18h, Dom cerrado
 Personalidad: Amigable, profesional, mexicano
 
 CONVERSACIÓN ACTUAL:`;
-        // Agregar contexto de mensajes previos
-        if (context.previous_messages.length > 0) {
-            prompt += `\nMensajes anteriores: ${context.previous_messages
-                .slice(-3)
-                .join(" → ")}`;
-        }
-        // Agregar datos de reserva si existen
-        if (context.booking_data) {
-            prompt += `\nDatos de reserva: ${JSON.stringify(context.booking_data)}`;
-        }
-        prompt += `\n\nMensaje del cliente: "${message}"
+    // Agregar contexto de mensajes previos
+    if (context.previous_messages.length > 0) {
+      prompt += `\nMensajes anteriores: ${context.previous_messages
+        .slice(-3)
+        .join(" → ")}`;
+    }
+    // Agregar datos de reserva si existen
+    if (context.booking_data) {
+      prompt += `\nDatos de reserva: ${JSON.stringify(context.booking_data)}`;
+    }
+    prompt += `\n\nMensaje del cliente: "${message}"
 
 INSTRUCCIONES:
 1. Analiza el intent del cliente
@@ -97,112 +96,121 @@ RESPONDE EN FORMATO JSON:
   "next_action": "continue_conversation|start_booking|provide_info|escalate",
   "requires_human": false
 }`;
-        return prompt;
+    return prompt;
+  }
+  parseAndValidateResponse(response) {
+    try {
+      // Extraer JSON de la respuesta
+      const jsonMatch = response.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) {
+        throw new Error("No JSON found in response");
+      }
+      const parsed = JSON.parse(jsonMatch[0]);
+      // Validar con Zod
+      return ConversationIntentSchema.parse(parsed);
+    } catch (error) {
+      console.error("Error parsing AI response:", error);
+      console.error("Raw response:", response);
+      // Fallback inteligente basado en palabras clave
+      return this.createIntelligentFallback(response);
     }
-    parseAndValidateResponse(response) {
-        try {
-            // Extraer JSON de la respuesta
-            const jsonMatch = response.match(/\{[\s\S]*\}/);
-            if (!jsonMatch) {
-                throw new Error("No JSON found in response");
-            }
-            const parsed = JSON.parse(jsonMatch[0]);
-            // Validar con Zod
-            return ConversationIntentSchema.parse(parsed);
-        }
-        catch (error) {
-            console.error("Error parsing AI response:", error);
-            console.error("Raw response:", response);
-            // Fallback inteligente basado en palabras clave
-            return this.createIntelligentFallback(response);
-        }
+  }
+  createIntelligentFallback(response) {
+    // Análisis básico de palabras clave para fallback
+    const lowerResponse = response.toLowerCase();
+    let intent = "unknown";
+    let next_action = "continue_conversation";
+    if (
+      lowerResponse.includes("cita") ||
+      lowerResponse.includes("reserva") ||
+      lowerResponse.includes("agendar")
+    ) {
+      intent = "booking";
+      next_action = "start_booking";
+    } else if (
+      lowerResponse.includes("precio") ||
+      lowerResponse.includes("costo") ||
+      lowerResponse.includes("cuánto")
+    ) {
+      intent = "pricing";
+      next_action = "provide_info";
+    } else if (
+      lowerResponse.includes("horario") ||
+      lowerResponse.includes("hora") ||
+      lowerResponse.includes("abierto")
+    ) {
+      intent = "hours";
+      next_action = "provide_info";
+    } else if (
+      lowerResponse.includes("hola") ||
+      lowerResponse.includes("buenos") ||
+      lowerResponse.includes("buenas")
+    ) {
+      intent = "greeting";
     }
-    createIntelligentFallback(response) {
-        // Análisis básico de palabras clave para fallback
-        const lowerResponse = response.toLowerCase();
-        let intent = "unknown";
-        let next_action = "continue_conversation";
-        if (lowerResponse.includes("cita") ||
-            lowerResponse.includes("reserva") ||
-            lowerResponse.includes("agendar")) {
-            intent = "booking";
-            next_action = "start_booking";
-        }
-        else if (lowerResponse.includes("precio") ||
-            lowerResponse.includes("costo") ||
-            lowerResponse.includes("cuánto")) {
-            intent = "pricing";
-            next_action = "provide_info";
-        }
-        else if (lowerResponse.includes("horario") ||
-            lowerResponse.includes("hora") ||
-            lowerResponse.includes("abierto")) {
-            intent = "hours";
-            next_action = "provide_info";
-        }
-        else if (lowerResponse.includes("hola") ||
-            lowerResponse.includes("buenos") ||
-            lowerResponse.includes("buenas")) {
-            intent = "greeting";
-        }
-        return {
-            intent,
-            response: response.trim() || "¡Hola! ¿En qué puedo ayudarte hoy?",
-            entities: {},
-            confidence: 0.6, // Baja confianza para fallback
-            next_action,
-            requires_human: false,
-        };
+    return {
+      intent,
+      response: response.trim() || "¡Hola! ¿En qué puedo ayudarte hoy?",
+      entities: {},
+      confidence: 0.6, // Baja confianza para fallback
+      next_action,
+      requires_human: false,
+    };
+  }
+  getFallbackResponse(message) {
+    return {
+      intent: "unknown",
+      response:
+        "Disculpa, no te entendí bien. ¿Podrías decirme si necesitas agendar una cita, conocer precios, o tienes alguna otra pregunta?",
+      entities: {},
+      confidence: 0.3,
+      next_action: "continue_conversation",
+      requires_human: false,
+    };
+  }
+  // Test de conectividad
+  async healthCheck() {
+    try {
+      const response = await this.ollama.chat({
+        model: this.modelName,
+        messages: [
+          { role: "user", content: 'Responde "OK" si funciona correctamente' },
+        ],
+        stream: false,
+      });
+      return {
+        connected: true,
+        model_available: response.message.content.includes("OK"),
+      };
+    } catch (error) {
+      return {
+        connected: false,
+        model_available: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
     }
-    getFallbackResponse(message) {
-        return {
-            intent: "unknown",
-            response: "Disculpa, no te entendí bien. ¿Podrías decirme si necesitas agendar una cita, conocer precios, o tienes alguna otra pregunta?",
-            entities: {},
-            confidence: 0.3,
-            next_action: "continue_conversation",
-            requires_human: false,
-        };
-    }
-    // Test de conectividad
-    async healthCheck() {
-        try {
-            const response = await this.ollama.chat({
-                model: this.modelName,
-                messages: [
-                    { role: "user", content: 'Responde "OK" si funciona correctamente' },
-                ],
-                stream: false,
-            });
-            return {
-                connected: true,
-                model_available: response.message.content.includes("OK"),
-            };
-        }
-        catch (error) {
-            return {
-                connected: false,
-                model_available: false,
-                error: error instanceof Error ? error.message : String(error),
-            };
-        }
-    }
-    // Método para entrenar/mejorar respuestas basado en feedback
-    async recordFeedback(original_message, ai_response, human_correction, success = true) {
-        // En una implementación completa, esto se guardaría para mejorar el modelo
-        console.log("Feedback recorded:", {
-            message: original_message,
-            ai_intent: ai_response.intent,
-            success,
-            correction: human_correction,
-        });
-    }
+  }
+  // Método para entrenar/mejorar respuestas basado en feedback
+  async recordFeedback(
+    original_message,
+    ai_response,
+    human_correction,
+    success = true
+  ) {
+    // En una implementación completa, esto se guardaría para mejorar el modelo
+    console.log("Feedback recorded:", {
+      message: original_message,
+      ai_intent: ai_response.intent,
+      success,
+      correction: human_correction,
+    });
+  }
 }
 // Factory para crear instancia singleton
 let aiServiceInstance = null;
 export function getAIService() {
-    if (!aiServiceInstance) {
-        aiServiceInstance = new OllamaAIService();
-    }
-    return aiServiceInstance;
+  if (!aiServiceInstance) {
+    aiServiceInstance = new OllamaAIService();
+  }
+  return aiServiceInstance;
 }
