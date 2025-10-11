@@ -92,61 +92,61 @@ export class OllamaAIService {
     context: ConversationContext
   ): string {
     let prompt = `CONTEXTO DE CAFETERÍA:
-Servicios: 
-- Reserva de mesa (2-8 personas)
-- Orden para llevar
-- Delivery
-- Consulta de menú
+  Servicios: 
+  - Reserva de mesa (2-8 personas)
+  - Orden para llevar
+  - Delivery
+  - Consulta de menú
+  
+  Productos destacados:
+  - Café especialidad ($45-$85)
+  - Desayunos ($90-$150)
+  - Comidas ($120-$220)
+  - Postres ($60-$95)
+  - Bebidas especiales ($55-$95)
+  
+  Horarios: Lun-Dom 7am-10pm
+  Personalidad: Amigable, relajado, servicial
+  
+  CONVERSACIÓN ACTUAL:`;
 
-Productos destacados:
-- Café especialidad ($45-$85)
-- Desayunos ($90-$150)
-- Comidas ($120-$220)
-- Postres ($60-$95)
-- Bebidas especiales ($55-$95)
-
-Horarios: Lun-Dom 7am-10pm
-Personalidad: Amigable, relajado, servicial
-
-CONVERSACIÓN ACTUAL:`;
-
-    // Agregar contexto de mensajes previos
     if (context.previous_messages.length > 0) {
       prompt += `\nMensajes anteriores: ${context.previous_messages
         .slice(-3)
         .join(" → ")}`;
     }
 
-    // Agregar datos de reserva/orden si existen
     if (context.booking_data) {
       prompt += `\nDatos actuales: ${JSON.stringify(context.booking_data)}`;
     }
 
     prompt += `\n\nMensaje del cliente: "${message}"
-
-INSTRUCCIONES:
-1. Analiza el intent del cliente (reserva mesa, orden, consulta menú)
-2. Responde de manera natural y amigable en español
-3. Si es reserva de mesa, pregunta: personas, fecha, hora
-4. Si es orden/delivery, confirma items del menú
-5. Mantén respuestas cortas y cálidas (máximo 2 frases)
-
-RESPONDE EN FORMATO JSON:
-{
-  "intent": "reserva_mesa|orden_llevar|delivery|consulta_menu|modificar_reserva|saludo|precios|horarios|desconocido",
-  "response": "tu respuesta natural en español",
-  "entities": {
-    "service": "reserva_mesa|orden_llevar|delivery|menu_consulta" o null,
-    "personas": número de personas o null,
-    "items_menu": ["café americano", "croissant"] o null,
-    "date_preference": "fecha mencionada" o null,
-    "time_preference": "hora mencionada" o null,
-    "urgency": "low|medium|high"
-  },
-  "confidence": 0.85,
-  "next_action": "continue_conversation|start_booking|provide_info|escalate",
-  "requires_human": false
-}`;
+  
+  INSTRUCCIONES CRÍTICAS:
+  1. Analiza el intent del cliente (reserva mesa, orden, consulta menú)
+  2. Responde de manera natural y amigable en español
+  3. Si es reserva de mesa, pregunta: personas, fecha, hora
+  4. Si es orden/delivery, confirma items del menú
+  5. Mantén respuestas cortas y cálidas (máximo 2 frases)
+  
+  IMPORTANTE: Responde ÚNICAMENTE con el objeto JSON, sin texto adicional, sin bloques de código, sin explicaciones.
+  
+  FORMATO DE RESPUESTA (SOLO ESTE JSON, NADA MÁS):
+  {
+    "intent": "reserva_mesa|orden_llevar|delivery|consulta_menu|modificar_reserva|saludo|precios|horarios|desconocido",
+    "response": "tu respuesta natural en español",
+    "entities": {
+      "service": "reserva_mesa|orden_llevar|delivery|menu_consulta",
+      "personas": 4,
+      "items_menu": ["café americano", "croissant"],
+      "date_preference": "2025-10-09",
+      "time_preference": "20:00",
+      "urgency": "low"
+    },
+    "confidence": 0.85,
+    "next_action": "continue_conversation|start_booking|provide_info|escalate",
+    "requires_human": false
+  }`;
 
     return prompt;
   }
